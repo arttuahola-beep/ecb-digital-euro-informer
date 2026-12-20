@@ -3,7 +3,8 @@
 
 Python 3 standard library only. Reads each post's front matter and markdown
 body, then writes index.html, archive/index.html, posts/YYYY-MM-DD/index.html,
-posts/posts.json, and 404.html.
+posts/posts.json, posts/featured.json, test/index.html, and 404.html.
+Weekly True/False claims come from test/questions.json.
 
 An empty posts directory is valid. The homepage and archive then say that
 weekday posts start on Monday 5 October 2026. A Saturday one-off may be the
@@ -12,9 +13,11 @@ first real post; ongoing weekday posts still begin that Monday.
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import posixpath
+import random
 import re
 import sys
 from datetime import date
@@ -22,6 +25,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 POSTS_DIR = ROOT / "posts"
+TEST_DIR = ROOT / "test"
+QUESTIONS_PATH = TEST_DIR / "questions.json"
+QUIZ_SIZE = 10
 SITE_TITLE = "The ECB Digital Euro Informer"
 TAGLINE = "One key takeaway on the ECB digital euro, every weekday."
 FOOTER_NOTE = "Takeaways written by bot Lagarde. Not legal advice."
@@ -152,12 +158,23 @@ def load_posts() -> list[dict[str, str]]:
     return posts
 
 
-def page_html(*, page: str, title: str, main: str) -> str:
+def page_html(
+    *,
+    page: str,
+    title: str,
+    main: str,
+    scripts: str = "",
+    body_class: str = "",
+    before_wrap: str = "",
+) -> str:
     css = html.escape(rel_link(page, "styles.css"), quote=True)
     icon = html.escape(rel_link(page, "favicon.svg"), quote=True)
     home = html.escape(rel_link(page, "index.html"), quote=True)
     safe_title = html.escape(title)
     description = html.escape(TAGLINE)
+    script_block = f"\n{scripts}" if scripts else ""
+    body_attr = f' class="{html.escape(body_class, quote=True)}"' if body_class else ""
+    prefix = before_wrap if before_wrap else ""
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -171,8 +188,8 @@ def page_html(*, page: str, title: str, main: str) -> str:
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
   <link rel="stylesheet" href="{css}">
 </head>
-<body>
-  <div class="wrap">
+<body{body_attr}>
+{prefix}  <div class="wrap">
     <header>
       <a class="site-title" href="{home}">{html.escape(SITE_TITLE)}</a>
       <p class="tagline">{html.escape(TAGLINE)}</p>
@@ -184,13 +201,13 @@ def page_html(*, page: str, title: str, main: str) -> str:
       <p>{html.escape(FOOTER_NOTE)}</p>
       <p><a href="{html.escape(SOURCE_URL, quote=True)}">{html.escape(SOURCE_LABEL)}</a></p>
     </footer>
-  </div>
+  </div>{script_block}
 </body>
 </html>
 """
 
 
-def article_html(post: dict[str, str]) -> str:
+def article_html(post: dict[str, str], *, featured: bool = False) -> str:
     body = "\n".join(f"          {line}" for line in post["body_html"].split("\n"))
     source = ""
     if post["source"].strip():
@@ -199,13 +216,54 @@ def article_html(post: dict[str, str]) -> str:
             + html.escape(post["source"])
             + "</p>"
         )
-    return f"""      <article>
+    featured_attrs = ' id="featured-post" aria-live="polite"' if featured else ""
+    return f"""      <article{featured_attrs}>
         <p class="kicker"><time datetime="{html.escape(post["date"])}">{html.escape(post["display_date"])}</time> <span class="pill">{html.escape(post["lens"])}</span></p>
         <h1>{html.escape(post["headline"])}</h1>
         <div class="body">
 {body}
         </div>{source}
       </article>"""
+
+
+def featured_order(posts: list[dict[str, str]]) -> list[str]:
+    """Stable pseudo-random order of every archived post older than the latest."""
+    older = [post["date"] for post in posts[1:]]
+    if not older:
+        return []
+    material = posts[0]["date"] + "\n" + "\n".join(sorted(older))
+    seed = int(hashlib.sha256(material.encode("utf-8")).hexdigest(), 16)
+    order = older[:]
+    random.Random(seed).shuffle(order)
+    return order
+
+
+def featured_payload(posts: list[dict[str, str]]) -> dict[str, object]:
+    return {
+        "latest": posts[0]["date"],
+        "order": featured_order(posts),
+        "posts": {
+            post["date"]: {"html": article_html(post, featured=True).strip()}
+            for post in posts
+        },
+    }
+
+
+def json_for_script(payload: object) -> str:
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace(
+        "<", "\\u003c"
+    )
+
+
+def featured_scripts(posts: list[dict[str, str]]) -> str:
+    if len(posts) < 2:
+        return ""
+    js = html.escape(rel_link("index.html", "featured.js"), quote=True)
+    payload = json_for_script(featured_payload(posts))
+    return (
+        f'  <script type="application/json" id="featured-archive">{payload}</script>\n'
+        f'  <script src="{js}" defer></script>'
+    )
 
 
 def list_item_html(post: dict[str, str], from_page: str) -> str:
@@ -218,10 +276,26 @@ def list_item_html(post: dict[str, str], from_page: str) -> str:
           </li>"""
 
 
+def featured_nav_html(posts: list[dict[str, str]]) -> str:
+    if len(posts) < 2:
+        return ""
+    return """      <nav class="featured-nav" aria-label="Featured takeaway">
+        <button type="button" class="featured-prev" data-featured-prev hidden>← Previous</button>
+        <button type="button" class="featured-next" data-featured-next>Next posting →</button>
+      </nav>"""
+
+
 def index_main(posts: list[dict[str, str]]) -> str:
     latest = posts[0]
     earlier = posts[1:6]
-    blocks = [article_html(latest)]
+    blocks = [
+        '      <div class="featured" id="featured">',
+        article_html(latest, featured=True),
+    ]
+    nav = featured_nav_html(posts)
+    if nav:
+        blocks.append(nav)
+    blocks.append("      </div>")
     archive = html.escape(rel_link("index.html", "archive/"), quote=True)
     if earlier:
         items = "\n".join(list_item_html(post, "index.html") for post in earlier)
@@ -329,6 +403,144 @@ def write_posts_json(posts: list[dict[str, str]]) -> None:
     )
 
 
+def write_featured_json(posts: list[dict[str, str]]) -> None:
+    if not posts:
+        path = POSTS_DIR / "featured.json"
+        if path.exists():
+            path.unlink()
+        return
+    write_text(
+        POSTS_DIR / "featured.json",
+        json.dumps(featured_payload(posts), ensure_ascii=False, indent=2) + "\n",
+    )
+
+
+def load_quiz() -> dict[str, object]:
+    if not QUESTIONS_PATH.is_file():
+        die(f"missing {QUESTIONS_PATH.relative_to(ROOT)}")
+    try:
+        data = json.loads(QUESTIONS_PATH.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        die(f"{QUESTIONS_PATH.relative_to(ROOT)}: invalid JSON ({exc})")
+    if not isinstance(data, dict):
+        die(f"{QUESTIONS_PATH.relative_to(ROOT)}: root must be an object")
+    updated = data.get("updated")
+    credit = data.get("credit")
+    questions = data.get("questions")
+    if not isinstance(updated, str):
+        die(f"{QUESTIONS_PATH.relative_to(ROOT)}: updated must be YYYY-MM-DD")
+    try:
+        date.fromisoformat(updated)
+    except ValueError:
+        die(f"{QUESTIONS_PATH.relative_to(ROOT)}: updated must be YYYY-MM-DD")
+    if not isinstance(credit, str) or not credit.strip():
+        die(f"{QUESTIONS_PATH.relative_to(ROOT)}: credit must be a non-empty string")
+    if not isinstance(questions, list) or len(questions) != QUIZ_SIZE:
+        die(
+            f"{QUESTIONS_PATH.relative_to(ROOT)}: questions must contain exactly {QUIZ_SIZE} claims"
+        )
+    cleaned: list[dict[str, object]] = []
+    for number, item in enumerate(questions, start=1):
+        if not isinstance(item, dict):
+            die(f"{QUESTIONS_PATH.relative_to(ROOT)}: question {number} must be an object")
+        claim = item.get("claim")
+        answer = item.get("answer")
+        explanation = item.get("explanation")
+        if not isinstance(claim, str) or not claim.strip():
+            die(
+                f"{QUESTIONS_PATH.relative_to(ROOT)}: question {number} needs a non-empty claim"
+            )
+        if not isinstance(answer, bool):
+            die(
+                f"{QUESTIONS_PATH.relative_to(ROOT)}: question {number} answer must be true or false"
+            )
+        if not isinstance(explanation, str) or not explanation.strip():
+            die(
+                f"{QUESTIONS_PATH.relative_to(ROOT)}: question {number} needs a non-empty explanation"
+            )
+        cleaned.append(
+            {
+                "claim": claim.strip(),
+                "answer": answer,
+                "explanation": explanation.strip(),
+            }
+        )
+    return {
+        "updated": updated,
+        "credit": credit.strip(),
+        "questions": cleaned,
+    }
+
+
+def take_test_link() -> str:
+    href = html.escape(rel_link("index.html", "test/"), quote=True)
+    return f'  <a class="take-test" href="{href}">Take a Test!</a>\n'
+
+
+def test_page_html(quiz: dict[str, object]) -> str:
+    page = "test/index.html"
+    css = html.escape(rel_link(page, "styles.css"), quote=True)
+    icon = html.escape(rel_link(page, "favicon.svg"), quote=True)
+    home = html.escape(rel_link(page, "index.html"), quote=True)
+    script = html.escape(rel_link(page, "test/quiz.js"), quote=True)
+    questions = quiz["questions"]
+    assert isinstance(questions, list)
+    first = questions[0]
+    assert isinstance(first, dict)
+    first_claim = html.escape(str(first["claim"]))
+    credit = html.escape(str(quiz["credit"]))
+    payload = json_for_script(
+        {"updated": quiz["updated"], "credit": quiz["credit"], "questions": questions}
+    )
+    title = html.escape(f"Take a Test! — {SITE_TITLE}")
+    description = html.escape("A weekly True or False test on the ECB digital euro.")
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{title}</title>
+  <meta name="description" content="{description}">
+  <link rel="icon" href="{icon}" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+  <link rel="stylesheet" href="{css}">
+</head>
+<body class="test-page">
+  <p class="test-back"><a href="{home}">Main page</a></p>
+  <main class="quiz" id="quiz">
+    <div class="quiz-card" id="quiz-card">
+      <p class="quiz-counter" id="quiz-counter">1 / {QUIZ_SIZE}</p>
+      <p class="quiz-claim" id="quiz-claim">{first_claim}</p>
+    </div>
+    <div class="quiz-actions" id="quiz-actions">
+      <button type="button" data-answer="true">True</button>
+      <button type="button" data-answer="false">False</button>
+    </div>
+    <div class="quiz-result" id="quiz-result" hidden>
+      <p class="quiz-score" id="quiz-score" aria-live="polite"></p>
+      <div class="quiz-result-actions">
+        <button type="button" id="quiz-retake">Retake</button>
+        <a href="{home}">Return to the main page</a>
+      </div>
+      <section class="quiz-breakdown" aria-labelledby="quiz-breakdown-heading">
+        <h2 id="quiz-breakdown-heading">Your answers</h2>
+        <ol class="quiz-review-list" id="quiz-review"></ol>
+      </section>
+    </div>
+    <noscript>
+      <p>This weekly test needs JavaScript.</p>
+    </noscript>
+  </main>
+  <p class="quiz-credit">Questions by {credit}. Not legal advice.</p>
+  <script type="application/json" id="quiz-data">{payload}</script>
+  <script src="{script}" defer></script>
+</body>
+</html>
+"""
+
+
 def self_check() -> None:
     assert rel_link("index.html", "archive/") == "archive/"
     assert rel_link("index.html", "posts/2026-10-05/") == "posts/2026-10-05/"
@@ -354,17 +566,37 @@ def self_check() -> None:
     shown = date(2026, 9, 25)
     assert display_date(shown) == "Friday 25 September 2026"
     assert display_date(FIRST_WEEKDAY) == "Monday 5 October 2026"
+    sample = [
+        {"date": "2026-12-18"},
+        {"date": "2026-12-17"},
+        {"date": "2026-12-16"},
+        {"date": "2026-12-15"},
+    ]
+    order = featured_order(sample)
+    assert sorted(order) == ["2026-12-15", "2026-12-16", "2026-12-17"]
+    assert "2026-12-18" not in order
+    assert featured_order(sample) == order
+    assert featured_order(sample[:1]) == []
+    assert rel_link("index.html", "test/") == "test/"
+    assert rel_link("test/index.html", "index.html") == "../index.html"
+    assert rel_link("test/index.html", "styles.css") == "../styles.css"
+    assert rel_link("test/index.html", "favicon.svg") == "../favicon.svg"
+    assert rel_link("test/index.html", "test/quiz.js") == "quiz.js"
 
 
 def main() -> None:
     self_check()
     posts = load_posts()
+    quiz = load_quiz()
     write_text(
         ROOT / "index.html",
         page_html(
             page="index.html",
             title=SITE_TITLE,
             main=index_main(posts) if posts else empty_home_main(),
+            scripts=featured_scripts(posts) if posts else "",
+            body_class="has-test-cta",
+            before_wrap=take_test_link(),
         ),
     )
     write_text(
@@ -392,7 +624,9 @@ def main() -> None:
             main=not_found_main(),
         ),
     )
+    write_text(TEST_DIR / "index.html", test_page_html(quiz))
     write_posts_json(posts)
+    write_featured_json(posts)
     print(f"built {len(posts)} takeaways")
 
 
