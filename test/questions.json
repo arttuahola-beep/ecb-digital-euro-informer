@@ -1,0 +1,56 @@
+{
+  "updated": "2026-12-20",
+  "credit": "bot Lagarde",
+  "questions": [
+    {
+      "claim": "Under the 10 December 2026 political deal between the Council and the European Parliament, basic digital euro services such as holding, sending, and receiving funds will be free for consumers.",
+      "answer": true,
+      "explanation": "Under the provisional political agreement reached on 10 December 2026, basic consumer services are free, though banks may still charge for optional extra services. The deal still needs formal adoption before it becomes law."
+    },
+    {
+      "claim": "Once EU negotiators reached a political deal on 10 December 2026, the digital euro regulation automatically entered into force across the euro area.",
+      "answer": false,
+      "explanation": "A political deal is only a provisional text. It still needs formal endorsement, legal and language checks, approval by the European Parliament and the Council, publication in the Official Journal, and a separate ECB Governing Council decision to issue the digital euro."
+    },
+    {
+      "claim": "Under the 10 December 2026 political deal, digital euro payments of €10 or less will carry no merchant service charge or inter-PSP fee.",
+      "answer": true,
+      "explanation": "Parliament's summary of the provisional agreement sets zero merchant and inter-PSP fees for payments up to €10, as well as for person-to-person payments. Offline payments are also fee-free for at least the first two years after launch."
+    },
+    {
+      "claim": "Under the 10 December 2026 political deal, only traditional banks will be allowed to distribute the digital euro to consumers.",
+      "answer": false,
+      "explanation": "According to Parliament's summary of the provisional deal, all payment service providers—including banks, e-money institutions, post offices, and regulated crypto-asset service providers—will be allowed to distribute the digital euro."
+    },
+    {
+      "claim": "Under the 10 December 2026 political deal, offline digital euro holding limits can be raised temporarily during a crisis.",
+      "answer": true,
+      "explanation": "The provisional agreement keeps offline payments working without an internet connection and allows offline limits to be raised temporarily in a crisis to support payment resilience."
+    },
+    {
+      "claim": "Businesses that collect customer payments only by bank transfer or direct debit, and never accept cards, are automatically exempt from accepting the digital euro under the 10 December 2026 deal.",
+      "answer": false,
+      "explanation": "Parliament's summary of the provisional deal says firms whose business model relies only on bank transfers or direct debits must still accept online digital euro transfers. Only self-employed people and micro-enterprises that accept only cash are exempt."
+    },
+    {
+      "claim": "In December 2026, the ECB and the European Payments Council agreed to reuse the EPC QR-code standard and Verification of Payee for online digital euro payments.",
+      "answer": true,
+      "explanation": "On 3 December 2026, the ECB and the European Payments Council signed a Memorandum of Understanding to reuse both standards so payment providers can build on infrastructure they already run for SEPA transfers."
+    },
+    {
+      "claim": "The ECB plans to retire national domestic card schemes once the digital euro launches so that euro-area shoppers use only one payment rail.",
+      "answer": false,
+      "explanation": "ECB Executive Board member Piero Cipollone said in December 2026 that the digital euro is designed to avoid competing directly with domestic payment schemes and to run alongside them, offering euro-area-wide reach while keeping a two-pillar system of public and private money."
+    },
+    {
+      "claim": "Under the 10 December 2026 political deal, the ECB will set digital euro holding limits within an EU-wide ceiling decided by the Council on an ECB recommendation.",
+      "answer": true,
+      "explanation": "Under the provisional agreement, the Council sets the EU-wide ceiling based on an ECB recommendation, and that ceiling can be reviewed every two years. The exact holding limit is not yet written into final law."
+    },
+    {
+      "claim": "Under the 10 December 2026 political deal, physical shops must begin accepting the digital euro on the exact day of first issuance, with no transition period.",
+      "answer": false,
+      "explanation": "According to the Council's summary of the provisional deal, businesses will have 18 months from first issuance to accept the digital euro at physical points of sale."
+    }
+  ]
+}
